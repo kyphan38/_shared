@@ -4,7 +4,8 @@
 //   node bin/kit.mjs sync  <app-dir>   write src/shared/<module>/* from modules/<module>/*
 //   node bin/kit.mjs check <app-dir>   exit 1 when a copy differs or is missing
 //
-// <app-dir>/kit.json lists the modules: { "modules": ["voice"] }
+// <app-dir>/kit.json lists the modules: { "modules": ["voice", { "name": "auth", "files": ["allowed-user.ts"] }] }
+// A plain name takes every file of the module; an object takes only the files listed.
 // Test files (*.test.*) and README.md stay in _shared.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,9 @@ const { modules = [] } = JSON.parse(readFileSync(configFile, 'utf8'));
 const header = (mod, file) => `// Generated from _shared/modules/${mod}/${file}. Edit there, then run: ws kit sync\n`;
 
 let drift = 0;
-for (const mod of modules) {
+for (const entry of modules) {
+  const mod = typeof entry === 'string' ? entry : entry.name;
+  const only = typeof entry === 'string' ? null : new Set(entry.files ?? []);
   const srcDir = path.join(ROOT, 'modules', mod);
   if (!existsSync(srcDir)) {
     console.error(`unknown module ${mod}`);
@@ -35,6 +38,7 @@ for (const mod of modules) {
   const outDir = path.join(appDir, 'src', 'shared', mod);
   for (const file of readdirSync(srcDir)) {
     if (file === 'README.md' || /\.test\.[jt]sx?$/.test(file)) continue;
+    if (only && !only.has(file)) continue;
     const want = header(mod, file) + readFileSync(path.join(srcDir, file), 'utf8');
     const target = path.join(outDir, file);
     const have = existsSync(target) ? readFileSync(target, 'utf8') : null;

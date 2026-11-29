@@ -7,6 +7,7 @@ One source for what the ws/app apps share. Each app keeps its own copy of shared
   It also fails an app whose module copies differ from this repo.
 - `bin/kit.mjs`: `sync` / `check` an app's modules (listed in the app's `kit.json`),
   copied to `src/shared/<module>/`. Run through `ws kit sync|check [app...]`.
-- `modules/voice`: the recorder hook (see its README).
+- `modules/*`: voice, motion, day, ai, pwa, auth, data (each has a README).
+  An app can take only some files of a module: `{ "name": "auth", "files": ["allowed-user.ts"] }`.
 
 Public repo: never put keys, tokens or personal data here.
