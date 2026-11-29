@@ -6,7 +6,7 @@
 //
 // <app-dir>/kit.json lists the modules: { "modules": ["voice", { "name": "auth", "files": ["allowed-user.ts"] }] }
 // A plain name takes every file of the module; an object takes only the files listed.
-// Test files (*.test.*) and README.md stay in _shared.
+// Test files (*.test.*) and README.md stay in _shared. modules/<m>/public/* goes to <app>/public/.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -35,12 +35,16 @@ for (const entry of modules) {
     console.error(`unknown module ${mod}`);
     process.exit(2);
   }
-  const outDir = path.join(appDir, 'src', 'shared', mod);
-  for (const file of readdirSync(srcDir)) {
+  // Files in modules/<mod>/public/ go to the app's public/ (served as they are, e.g. sw-core.js).
+  const items = readdirSync(srcDir).flatMap((f) =>
+    f === 'public' ? readdirSync(path.join(srcDir, 'public')).map((p) => `public/${p}`) : [f],
+  );
+  for (const file of items) {
     if (file === 'README.md' || /\.test\.[jt]sx?$/.test(file)) continue;
     if (only && !only.has(file)) continue;
     const want = header(mod, file) + readFileSync(path.join(srcDir, file), 'utf8');
-    const target = path.join(outDir, file);
+    const target = file.startsWith('public/') ? path.join(appDir, file) : path.join(appDir, 'src', 'shared', mod, file);
+    const outDir = path.dirname(target);
     const have = existsSync(target) ? readFileSync(target, 'utf8') : null;
     const rel = path.relative(appDir, target);
     if (have === want) {
