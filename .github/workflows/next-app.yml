@@ -1,0 +1,48 @@
+# Shared CI for the ws/app apps: install, `npm run check` (typecheck, lint, unit tests),
+# and a type check of Cloud Functions when the app has them.
+# Called from each app's .github/workflows/ci.yml.
+name: next-app
+
+on:
+  workflow_call:
+    inputs:
+      app-dir:
+        description: Folder with the app's package.json, relative to the repo root.
+        type: string
+        default: "."
+      functions:
+        description: The app has a functions/ folder (next to package.json) to install and type check.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.app-dir }}
+    # Tests import the Firebase client, which needs a config. Fake values: nothing connects.
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_APP_ID: ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ inputs.app-dir }}/**/package-lock.json
+      - run: npm ci
+      - if: ${{ inputs.functions }}
+        run: npm ci --prefix functions
+      - run: npm run check
+      - if: ${{ inputs.functions }}
+        run: npx tsc --noEmit -p functions
