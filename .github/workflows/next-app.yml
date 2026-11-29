@@ -44,5 +44,15 @@ jobs:
       - if: ${{ inputs.functions }}
         run: npm ci --prefix functions
       - run: npm run check
+      # Apps that use _shared modules: their copies must match the source.
+      - id: kit
+        run: test -f kit.json && echo "used=true" >> "$GITHUB_OUTPUT" || echo "used=false" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.kit.outputs.used == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          repository: kyphan38/_shared
+          path: .kit-src
+      - if: ${{ steps.kit.outputs.used == 'true' }}
+        run: node "$GITHUB_WORKSPACE/.kit-src/bin/kit.mjs" check .
       - if: ${{ inputs.functions }}
         run: npx tsc --noEmit -p functions
