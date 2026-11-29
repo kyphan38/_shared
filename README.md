@@ -11,3 +11,6 @@ One source for what the ws/app apps share. Each app keeps its own copy of shared
   An app can take only some files of a module: `{ "name": "auth", "files": ["allowed-user.ts"] }`.
 
 Public repo: never put keys, tokens or personal data here.
+- `templates/next-app`: what `ws new <name>` copies (auth proxy, DESIGN tokens, PWA core,
+  shared CI, kit, `npm run check`).
+- `bin/theme-check.mjs`: an app's CSS against the DESIGN.md colors (`ws theme`).

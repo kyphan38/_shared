@@ -1,0 +1,13 @@
+{
+  "modules": [
+    {
+      "name": "pwa",
+      "files": [
+        "sw.ts",
+        "ServiceWorkerRegistrar.tsx",
+        "public/sw-core.js"
+      ]
+    },
+    "motion"
+  ]
+}
