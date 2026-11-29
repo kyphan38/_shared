@@ -1,0 +1,13 @@
+{
+  "name": "ws-shared",
+  "private": true,
+  "type": "module",
+  "description": "Shared modules, CI workflow, and templates synced into ws/app repos via kit.mjs.",
+  "scripts": {
+    "test": "node --test 'modules/**/*.test.ts' 'bin/*.test.mjs'",
+    "check": "npm test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

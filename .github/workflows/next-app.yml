@@ -63,3 +63,5 @@ jobs:
         run: node "$GITHUB_WORKSPACE/.kit-src/bin/kit.mjs" check .
       - if: ${{ inputs.functions }}
         run: npx tsc --noEmit -p functions
+      - if: ${{ inputs.functions }}
+        run: npm --prefix functions test --if-present
