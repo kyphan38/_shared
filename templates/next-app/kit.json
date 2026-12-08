@@ -8,6 +8,8 @@
         "public/sw-core.js"
       ]
     },
-    "motion"
+    "motion",
+    "errors",
+    "theme"
   ]
 }

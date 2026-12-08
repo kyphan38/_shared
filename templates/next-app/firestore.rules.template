@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Replace __ALLOWED_USER_EMAIL__ with the real owner email when generating firestore.rules (gitignored).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email == '__ALLOWED_USER_EMAIL__'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return allowed() && request.auth.uid == uid;
+    }
+
+    // Server-owned async AI jobs (PLAN-session-persistence).
+    match /users/{uid}/aiJobs/{jobId} {
+      allow read, delete: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Monthly AI cost log (Admin SDK only; read by hub /costs).
+    match /aiUsage/{month} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

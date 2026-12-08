@@ -1,39 +1,136 @@
+@import "tailwindcss";
+
 /* DESIGN.md tokens. Theme: the device by default; data-theme on <html> pins light or dark. */
 :root {
   color-scheme: light;
-  --bg: #fafafa; --surface: #ffffff; --surface2: #f4f4f4; --sunk: #ececec;
-  --ink: #171717; --muted: #555555; --faint: #8a8a8a;
-  --line: #e5e5e5; --line-strong: #d4d4d4;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface2: #f4f4f4;
+  --sunk: #ececec;
+  --ink: #171717;
+  --muted: #555555;
+  --faint: #8a8a8a;
+  --line: #e5e5e5;
+  --line-strong: #d4d4d4;
   --select: rgb(23 23 23 / 0.14);
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #111111; --surface: #1a1a1a; --surface2: #222222; --sunk: #0a0a0a;
-    --ink: #e8e8e8; --muted: #a3a3a3; --faint: #7a7a7a;
-    --line: #262626; --line-strong: #3a3a3a;
+    --bg: #111111;
+    --surface: #1a1a1a;
+    --surface2: #222222;
+    --sunk: #0a0a0a;
+    --ink: #e8e8e8;
+    --muted: #a3a3a3;
+    --faint: #7a7a7a;
+    --line: #262626;
+    --line-strong: #3a3a3a;
     --select: rgb(232 232 232 / 0.18);
   }
 }
+
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #111111; --surface: #1a1a1a; --surface2: #222222; --sunk: #0a0a0a;
-  --ink: #e8e8e8; --muted: #a3a3a3; --faint: #7a7a7a;
-  --line: #262626; --line-strong: #3a3a3a;
+  --bg: #111111;
+  --surface: #1a1a1a;
+  --surface2: #222222;
+  --sunk: #0a0a0a;
+  --ink: #e8e8e8;
+  --muted: #a3a3a3;
+  --faint: #7a7a7a;
+  --line: #262626;
+  --line-strong: #3a3a3a;
   --select: rgb(232 232 232 / 0.18);
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface2);
+  --color-sunk: var(--sunk);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --font-mono: var(--mono);
 }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.num { font-variant-numeric: tabular-nums; }
-::selection { background: var(--select); }
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  body {
+    max-width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  :focus-visible {
+    outline: 1.5px solid var(--faint);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--select);
+  }
+}
+
+/* Keep inputs >= 16px on touch screens so iOS Safari never zooms on focus. */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

@@ -31,8 +31,7 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  // functions/ co package.json va node_modules rieng; Vercel khong cai chung.
-  // Bo ra khoi include, nhung tsc VAN theo import tu test vao
-  // functions/src/time.ts - file do khong phu thuoc firebase-functions.
+  // functions/ has its own package.json and node_modules that Vercel does not install.
+  // Excluded here, though tsc still follows pure files imported directly by tests.
   "exclude": ["node_modules", "functions"]
 }
