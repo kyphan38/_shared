@@ -6,8 +6,8 @@ One source for what the ws/app apps share. Each app keeps its own copy of shared
 - `.github/workflows/next-app.yml`: CI every app calls (`uses: kyphan38/_shared/.github/workflows/next-app.yml@main`).
   It also fails an app whose module copies differ from this repo.
 - `bin/kit.mjs`: `sync` / `check` an app's modules (listed in the app's `kit.json`),
-  copied to `src/shared/<module>/`. Run through `ws kit sync|check [app...]`.
-- `modules/*`: voice, motion, day, ai, pwa, auth, data, errors, contracts (each has a README).
+  copied to `src/shared/<module>/` (via `"modules"`) and `functions/src/shared/<module>/` (via `"functions"`). Run through `ws kit sync|check [app...]`.
+- `modules/*`: voice, motion, day, ai, pwa, auth, data, errors, contracts, server, safety (each has a README).
   An app can take only some files of a module: `{ "name": "auth", "files": ["allowed-user.ts"] }`.
 - `npm run check`: runs unit tests (`node --test`) for pure modules and `bin/kit.mjs`.
 
