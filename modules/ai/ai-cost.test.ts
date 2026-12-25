@@ -10,6 +10,7 @@ test('pricePerMillion switches scheduled price tiers at cutoff timestamps', () =
 
   assert.deepEqual(pricePerMillion('gemini-4-carbon', nov2026), { input: 2, output: 10 });
   assert.deepEqual(pricePerMillion('gemini-4-carbon', dec2026), { input: 4, output: 20 });
+  assert.deepEqual(pricePerMillion('gemini-helium', dec2026), { input: 1.5, output: 7.5 });
   assert.deepEqual(pricePerMillion('gemini-3.8-flash', dec2026), { input: 0.75, output: 3.75 });
   assert.deepEqual(pricePerMillion('gemini-3.8-flash', jan2027), { input: 1.5, output: 7.5 });
   assert.deepEqual(pricePerMillion('text-embedding-004', nov2026), { input: 0.15, output: 0 });
