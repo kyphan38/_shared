@@ -1,5 +1,6 @@
 # Shared CI for the ws/app apps: install, `npm run check` (typecheck, lint, unit tests),
-# and a type check of Cloud Functions when the app has them.
+# and a type check of Cloud Functions when the app has them. Then a real browser opens the
+# production build and, with the Firebase emulators, every page behind sign-in.
 # Called from each app's .github/workflows/ci.yml.
 name: next-app
 
@@ -14,6 +15,10 @@ on:
         description: The app has a functions/ folder (next to package.json) to install and type check.
         type: boolean
         default: false
+      shared-ref:
+        description: Branch of _shared to take the test scripts from. Only for testing _shared itself.
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -58,6 +63,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: kyphan38/_shared
+          ref: ${{ inputs.shared-ref }}
           path: .kit-src
       - if: ${{ steps.kit.outputs.used == 'true' }}
         run: node "$GITHUB_WORKSPACE/.kit-src/bin/kit.mjs" check .
@@ -65,3 +71,76 @@ jobs:
         run: npx tsc --noEmit -p functions
       - if: ${{ inputs.functions }}
         run: npm --prefix functions test --if-present
+
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [build, signed-in]
+    name: browser ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ci-placeholder
+      NEXT_PUBLIC_FIREBASE_APP_ID: ci-placeholder
+      VITE_FIREBASE_API_KEY: ci-placeholder
+      VITE_FIREBASE_AUTH_DOMAIN: ci-placeholder
+      VITE_FIREBASE_PROJECT_ID: ci-placeholder
+      VITE_FIREBASE_STORAGE_BUCKET: ci-placeholder
+      VITE_FIREBASE_MESSAGING_SENDER_ID: ci-placeholder
+      VITE_FIREBASE_APP_ID: ci-placeholder
+      PW_DIR: ${{ github.workspace }}/.ci-tools
+      FIREBASE_BIN: ${{ github.workspace }}/.ci-tools/node_modules/.bin/firebase
+      APP: ${{ inputs.app-dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyphan38/_shared
+          ref: ${{ inputs.shared-ref }}
+          path: .kit-src
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ inputs.app-dir }}/**/package-lock.json
+      - run: npm ci
+        working-directory: ${{ inputs.app-dir }}
+      - name: Install the browser
+        run: |
+          npm install --no-save --prefix "$PW_DIR" playwright@1.65.2
+          "$PW_DIR/node_modules/.bin/playwright" install --with-deps chromium
+      - if: ${{ matrix.mode == 'signed-in' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: ${{ matrix.mode == 'signed-in' }}
+        run: npm install --no-save --prefix "$PW_DIR" firebase-tools@15
+      # The build reads server settings. The key is random, made here, and opens nothing.
+      - name: Placeholder server settings
+        if: ${{ matrix.mode == 'build' }}
+        run: |
+          node -e '
+            const { privateKey } = require("node:crypto").generateKeyPairSync("rsa", { modulusLength: 2048 });
+            const pem = privateKey.export({ type: "pkcs8", format: "pem" }).replaceAll("\n", "\\n");
+            const email = "ci@example.test";
+            const env = { FIREBASE_ADMIN_PROJECT_ID: "ci-placeholder", FIREBASE_ADMIN_CLIENT_EMAIL: "ci@ci-placeholder.iam.gserviceaccount.com", FIREBASE_ADMIN_PRIVATE_KEY: pem, GEMINI_API_KEY: "ci-placeholder", ALLOWED_USER_EMAIL: email, NEXT_PUBLIC_ALLOWED_USER_EMAIL: email, NEXT_PUBLIC_ALLOWED_EMAIL: email, VITE_ALLOWED_USER_EMAIL: email };
+            require("node:fs").appendFileSync(process.env.GITHUB_ENV, Object.entries(env).map(([k, v]) => `${k}=${v}\n`).join(""));
+          '
+      - if: ${{ matrix.mode == 'build' }}
+        run: npm run build
+        working-directory: ${{ inputs.app-dir }}
+      - run: node .kit-src/bin/browser-smoke.mjs --app "$APP" --mode ${{ matrix.mode }} --out smoke-report
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.mode }}
+          path: smoke-report
+          retention-days: 90
+          if-no-files-found: ignore

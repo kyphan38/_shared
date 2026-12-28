@@ -1,0 +1,41 @@
+# Merges a PR when every test in the run passed and the Vercel build is green, and writes a
+# report on the PR either way. Rules: bin/gate-lib.mjs. Only Dependabot's and the owner's PRs.
+# To keep a PR open: make it a draft or add the label "hold".
+# Called from each app's ci.yml, after the tests. This job can write, so it never runs PR code.
+name: merge-gate
+
+on:
+  workflow_call:
+    inputs:
+      shared-ref:
+        description: Branch of _shared to take the script from. Only for testing _shared itself.
+        type: string
+        default: main
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+  statuses: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: kyphan38/_shared
+          ref: ${{ inputs.shared-ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: smoke-*
+          path: smoke-results
+      - run: node bin/merge-gate.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          TESTED_SHA: ${{ github.event.pull_request.head.sha }}
+          SMOKE_DIR: smoke-results
