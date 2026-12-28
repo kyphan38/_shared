@@ -3,14 +3,14 @@ import test from 'node:test';
 import { lockDiff, reasonsToHold, report } from './gate-lib.mjs';
 
 const good = {
-  author: 'dependabot[bot]', draft: false, sameRepo: true, labels: [], testedSha: 'a'.repeat(40), headSha: 'a'.repeat(40),
+  author: 'dependabot[bot]', open: true, onMain: true, draft: false, sameRepo: true, labels: [], testedSha: 'a'.repeat(40), headSha: 'a'.repeat(40),
   jobs: [{ name: 'check', conclusion: 'success', url: 'u' }], vercel: 'success',
 };
 
 test('merges only when everything passed', () => {
   assert.deepEqual(reasonsToHold(good), []);
   const bad = [
-    { author: 'stranger' }, { draft: true }, { sameRepo: false }, { labels: ['hold'] }, { headSha: 'b'.repeat(40) },
+    { author: 'stranger' }, { draft: true }, { open: false }, { onMain: false }, { sameRepo: false }, { labels: ['hold'] }, { headSha: 'b'.repeat(40) },
     { jobs: [] }, { vercel: 'failure' }, { vercel: 'pending' },
     ...['failure', 'skipped', 'cancelled', null].map((conclusion) => ({ jobs: [...good.jobs, { name: 'browser', conclusion }] })),
   ];
@@ -32,7 +32,7 @@ test('lockDiff lists changed, added and removed libraries, direct ones first', (
 
 test('the report says why, what changed and how to undo', () => {
   const base = {
-    headSha: 'abcdef1234', baseSha: '1234567890', jobs: good.jobs, vercel: 'success', vercelUrl: 'v', runUrl: 'r', pr: '7',
+    headSha: 'abcdef1234', base: 'main', baseSha: '1234567890', jobs: good.jobs, vercel: 'success', vercelUrl: 'v', runUrl: 'r', pr: '7',
     deps: [{ name: 'firebase', from: '1', to: '2', direct: true }], files: ['functions/package-lock.json'],
     smoke: [{ mode: 'signed-in', results: [{ name: '/day', ok: false, why: 'blank page' }] }],
   };
@@ -44,6 +44,6 @@ test('the report says why, what changed and how to undo', () => {
   const held = report({ ...base, merge: false, hold: ['browser: failure'] });
   assert.match(held, /Not merged/);
   assert.match(held, /- browser: failure/);
-  assert.match(held, /`\/day`: blank page/);
+  assert.match(held, /\/day: blank page/);
   assert.doesNotMatch(held, /gh pr revert/);
 });

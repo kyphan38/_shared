@@ -82,20 +82,6 @@ jobs:
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: 1
-      NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
-      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder
-      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
-      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-placeholder
-      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ci-placeholder
-      NEXT_PUBLIC_FIREBASE_APP_ID: ci-placeholder
-      VITE_FIREBASE_API_KEY: ci-placeholder
-      VITE_FIREBASE_AUTH_DOMAIN: ci-placeholder
-      VITE_FIREBASE_PROJECT_ID: ci-placeholder
-      VITE_FIREBASE_STORAGE_BUCKET: ci-placeholder
-      VITE_FIREBASE_MESSAGING_SENDER_ID: ci-placeholder
-      VITE_FIREBASE_APP_ID: ci-placeholder
-      PW_DIR: ${{ github.workspace }}/.ci-tools
-      FIREBASE_BIN: ${{ github.workspace }}/.ci-tools/node_modules/.bin/firebase
       APP: ${{ inputs.app-dir }}
     steps:
       - uses: actions/checkout@v4
@@ -104,6 +90,11 @@ jobs:
           repository: kyphan38/_shared
           ref: ${{ inputs.shared-ref }}
           path: .kit-src
+      # Outside the app, so its type check and build do not see these files.
+      - run: |
+          mv .kit-src "$RUNNER_TEMP/kit"
+          echo "PW_DIR=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+          echo "FIREBASE_BIN=$RUNNER_TEMP/tools/node_modules/.bin/firebase" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -111,17 +102,16 @@ jobs:
           cache-dependency-path: ${{ inputs.app-dir }}/**/package-lock.json
       - run: npm ci
         working-directory: ${{ inputs.app-dir }}
-      - name: Install the browser
+      - name: Install the test tools
         run: |
-          npm install --no-save --prefix "$PW_DIR" playwright@1.65.2
+          # One install: a second one would remove what the first one added.
+          npm install --no-save --prefix "$PW_DIR" playwright@1.65.2 ${{ matrix.mode == 'signed-in' && 'firebase-tools@15' || '' }}
           "$PW_DIR/node_modules/.bin/playwright" install --with-deps chromium
       - if: ${{ matrix.mode == 'signed-in' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - if: ${{ matrix.mode == 'signed-in' }}
-        run: npm install --no-save --prefix "$PW_DIR" firebase-tools@15
       # The build reads server settings. The key is random, made here, and opens nothing.
       - name: Placeholder server settings
         if: ${{ matrix.mode == 'build' }}
@@ -130,13 +120,14 @@ jobs:
             const { privateKey } = require("node:crypto").generateKeyPairSync("rsa", { modulusLength: 2048 });
             const pem = privateKey.export({ type: "pkcs8", format: "pem" }).replaceAll("\n", "\\n");
             const email = "ci@example.test";
+            const web = ["API_KEY", "AUTH_DOMAIN", "PROJECT_ID", "STORAGE_BUCKET", "MESSAGING_SENDER_ID", "APP_ID"].flatMap((k) => [[`NEXT_PUBLIC_FIREBASE_${k}`, "ci-placeholder"], [`VITE_FIREBASE_${k}`, "ci-placeholder"]]);
             const env = { FIREBASE_ADMIN_PROJECT_ID: "ci-placeholder", FIREBASE_ADMIN_CLIENT_EMAIL: "ci@ci-placeholder.iam.gserviceaccount.com", FIREBASE_ADMIN_PRIVATE_KEY: pem, GEMINI_API_KEY: "ci-placeholder", ALLOWED_USER_EMAIL: email, NEXT_PUBLIC_ALLOWED_USER_EMAIL: email, NEXT_PUBLIC_ALLOWED_EMAIL: email, VITE_ALLOWED_USER_EMAIL: email };
-            require("node:fs").appendFileSync(process.env.GITHUB_ENV, Object.entries(env).map(([k, v]) => `${k}=${v}\n`).join(""));
+            require("node:fs").appendFileSync(process.env.GITHUB_ENV, [...web, ...Object.entries(env)].map(([k, v]) => `${k}=${v}\n`).join(""));
           '
       - if: ${{ matrix.mode == 'build' }}
         run: npm run build
         working-directory: ${{ inputs.app-dir }}
-      - run: node .kit-src/bin/browser-smoke.mjs --app "$APP" --mode ${{ matrix.mode }} --out smoke-report
+      - run: node "$RUNNER_TEMP/kit/bin/browser-smoke.mjs" --app "$APP" --mode ${{ matrix.mode }} --out smoke-report
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:

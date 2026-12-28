@@ -24,27 +24,29 @@ export function lockDiff(before, after, direct = new Set()) {
 }
 
 /** Reasons not to merge. An empty list means merge. */
-export function reasonsToHold({ author, draft, sameRepo, labels, testedSha, headSha, jobs, vercel }) {
+export function reasonsToHold({ author, open, onMain, draft, sameRepo, labels, testedSha, headSha, jobs, vercel }) {
   const why = [];
   if (author !== BOT && author !== OWNER) why.push(`author ${author} is not on the allowed list`);
+  if (!open) why.push('the PR is already closed');
+  if (!onMain) why.push('the PR does not target the main branch');
   if (!sameRepo) why.push('the branch comes from a fork');
   if (draft) why.push('the PR is a draft');
   if (labels.includes('hold')) why.push('the PR has the "hold" label');
   if (testedSha !== headSha) why.push('new commits arrived after these tests');
   if (jobs.length === 0) why.push('no test results found');
   for (const j of jobs) if (j.conclusion !== 'success') why.push(`${j.name}: ${j.conclusion ?? 'not finished'}`);
-  if (vercel !== 'success') why.push(`Vercel build: ${vercel}`);
+  if (vercel !== undefined && vercel !== 'success') why.push(`Vercel build: ${vercel}`);
   return why;
 }
 
 const cell = (s) => String(s).replaceAll('|', '\\|').replaceAll('\n', ' ').replaceAll('<', '&lt;').replaceAll('@', '@\u200b');
 
-export function report({ merge, hold, headSha, baseSha, jobs, vercel, vercelUrl, deps, smoke, files, runUrl, pr }) {
+export function report({ merge, hold, headSha, base, baseSha, jobs, vercel, vercelUrl, deps, smoke, files, runUrl, pr }) {
   const lines = [
     merge ? '## Merged automatically: every check passed' : '## Not merged',
     '',
     ...(merge ? [] : [...hold.map((h) => `- ${cell(h)}`), '']),
-    `Tested commit \`${headSha.slice(0, 7)}\`, on top of \`main\` at \`${baseSha.slice(0, 7)}\`. [Full logs](${runUrl})`,
+    `Tested commit \`${headSha.slice(0, 7)}\`, on top of \`${cell(base)}\` at \`${baseSha.slice(0, 7)}\`. [Full logs](${runUrl})`,
     '',
     '### Checks',
     '| Check | Result |',
@@ -55,12 +57,12 @@ export function report({ merge, hold, headSha, baseSha, jobs, vercel, vercelUrl,
   ];
   for (const s of smoke) {
     if (s.skipped) {
-      lines.push(`**Browser, ${s.mode}:** not tested, this app has no emulator setup`, '');
+      lines.push(`**Browser, ${cell(s.mode)}:** not tested, this app has no emulator setup`, '');
       continue;
     }
     const failed = s.results.filter((r) => !r.ok);
-    lines.push(`**Browser, ${s.mode}:** ${s.results.length - failed.length} of ${s.results.length} passed`, '');
-    for (const f of failed) lines.push(`- \`${f.name}\`: ${cell(f.why)}`);
+    lines.push(`**Browser, ${cell(s.mode)}:** ${s.results.length - failed.length} of ${s.results.length} passed`, '');
+    for (const f of failed) lines.push(`- ${cell(f.name)}: ${cell(f.why)}`);
     if (failed.length) lines.push('');
   }
   if (deps.length) {

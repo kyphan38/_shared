@@ -6,6 +6,7 @@
 // build:     serves the production build, opens /, /login and a page behind sign-in.
 // signed-in: starts the Firebase emulators and dev:emu, signs in with the fake account,
 //            seeds sample data, runs test:rules when the app has it, opens every page.
+//            An app with its own emulator tests (test:emu) runs those instead.
 //
 // Playwright and firebase-tools are not dependencies of the apps: PW_DIR is a folder where
 // `playwright` is installed, FIREBASE_BIN the firebase command.
@@ -13,7 +14,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { emulatorPlan, judgePage, pagesOf } from './smoke-lib.mjs';
 
@@ -27,7 +28,8 @@ const out = resolve(arg('out', 'smoke-report'));
 const port = Number(arg('port', '3987'));
 const base = `http://localhost:${port}`;
 mkdirSync(out, { recursive: true });
-const log = createWriteStream(join(out, `${mode}.log`));
+// Written straight to disk, so nothing is lost when the script exits.
+const log = openSync(join(out, `${mode}.log`), 'w');
 const pkg = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'));
 const scripts = pkg.scripts ?? {};
 const children = [];
@@ -36,9 +38,8 @@ let skipped = false;
 
 function start(cmd, args) {
   // Own process group, so stop() also ends the servers that npm starts.
-  const child = spawn(cmd, args, { cwd: app, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  child.stdout.pipe(log, { end: false });
-  child.stderr.pipe(log, { end: false });
+  const child = spawn(cmd, args, { cwd: app, detached: true, stdio: ['ignore', log, log] });
+  child.on('error', (e) => { child.failure = e.message; });
   children.push(child);
   return child;
 }
@@ -48,8 +49,9 @@ function stop() {
   }
 }
 function run(name, cmd, args) {
-  const r = spawnSync(cmd, args, { cwd: app, encoding: 'utf8', timeout: 180_000 });
-  log.write(`\n$ ${cmd} ${args.join(' ')}\n${r.stdout ?? ''}${r.stderr ?? ''}`);
+  const env = { ...process.env, PATH: `${join(resolve(process.env.PW_DIR ?? app), 'node_modules/.bin')}:${process.env.PATH}` };
+  const r = spawnSync(cmd, args, { cwd: app, env, encoding: 'utf8', timeout: 240_000 });
+  writeSync(log, `\n$ ${cmd} ${args.join(' ')}\n${r.stdout ?? ''}${r.stderr ?? ''}`);
   const ok = r.status === 0;
   results.push({ name, ok, why: ok ? '' : (r.stderr || r.stdout || 'failed').trim().split('\n').slice(-3).join(' ').slice(0, 300) });
   return ok;
@@ -57,7 +59,8 @@ function run(name, cmd, args) {
 async function waitFor(url, child, seconds) {
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) {
-    if (child.exitCode !== null) throw new Error(`server stopped with code ${child.exitCode}`);
+    const ended = child.failure ?? child.exitCode ?? child.signalCode;
+    if (ended !== null && ended !== undefined) throw new Error(`server stopped: ${ended}`);
     try { await fetch(url, { signal: AbortSignal.timeout(60_000), redirect: 'manual' }); return; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -111,6 +114,10 @@ async function main() {
     const dir = ['out', 'dist'].map((d) => join(app, d)).find(existsSync);
     if (dir) await serveStatic(dir);
     else await waitFor(base, start('npx', ['next', 'start', '-p', String(port)]), 60);
+  } else if (scripts['test:emu']) {
+    // The app has its own tests against the emulators (mora).
+    run('emulator tests', 'npm', ['run', 'test:emu']);
+    return;
   } else {
     const plan = emulatorPlan(scripts, (f) => existsSync(join(app, f)));
     if (!plan) { skipped = true; console.log('no emulator setup: pages behind sign-in are not tested'); return; }
@@ -136,8 +143,9 @@ async function main() {
       const uid = await page.evaluate((k) => localStorage.getItem(k), `${pkg.name}.uid`);
       run('sample data', 'npm', ['run', 'seed', ...(uid ? ['--', uid] : [])]);
     }
-    if (scripts['test:rules']) run('security rules', 'npm', ['run', 'test:rules']);
     for (const p of pages.filter((x) => x !== '/login')) await open(page, p);
+    // Last: these tests write to the same emulator.
+    if (scripts['test:rules']) run('security rules', 'npm', ['run', 'test:rules']);
   } finally {
     await browser.close();
   }

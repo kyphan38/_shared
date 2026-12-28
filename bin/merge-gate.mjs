@@ -11,26 +11,26 @@ const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 
 const api = (path) => JSON.parse(gh('api', path));
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
-async function vercelStatus(sha) {
-  for (let i = 0; i < 60; i++) {
+async function vercelStatus(sha, tries) {
+  for (let i = 0; i < tries; i++) {
+    if (i) await sleep(15);
     const s = api(`repos/${repo}/commits/${sha}/status`).statuses.find((x) => x.context === 'Vercel');
     if (s && s.state !== 'pending') return { state: s.state, url: s.target_url };
-    await sleep(15);
   }
-  return { state: 'no result after 15 minutes', url: '' };
+  return { state: 'not finished', url: '' };
 }
 
 function file(path, ref) {
   try { return JSON.parse(gh('api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/${path}?ref=${ref}`)); } catch { return null; }
 }
 
-const vercel = await vercelStatus(testedSha);
 const p = api(`repos/${repo}/pulls/${pr}`);
+const main = api(`repos/${repo}`).default_branch;
 const baseSha = api(`repos/${repo}/commits/${p.base.ref}`).sha;
-const files = api(`repos/${repo}/pulls/${pr}/files?per_page=100`).map((f) => f.filename);
-// The gate's own job is still running, so it is left out.
+const files = gh('api', '--paginate', `repos/${repo}/pulls/${pr}/files?per_page=100`, '--jq', '.[].filename').split('\n').filter(Boolean);
+// This job is in the list too ("merge / gate"), still running.
 const jobs = api(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`).jobs
-  .filter((j) => !j.name.startsWith('gate'))
+  .filter((j) => !(j.status === 'in_progress' && j.name.split(' / ').at(-1) === 'gate'))
   .map((j) => ({ name: j.name, conclusion: j.conclusion, url: j.html_url }));
 
 const deps = files.filter((f) => f.endsWith('package-lock.json')).flatMap((f) => {
@@ -39,15 +39,28 @@ const deps = files.filter((f) => f.endsWith('package-lock.json')).flatMap((f) =>
   const where = f.includes('functions/') ? ' (functions)' : '';
   return lockDiff(file(f, p.base.sha), file(f, testedSha), direct).map((d) => ({ ...d, name: d.name + where }));
 });
-const smoke = smokeDir && existsSync(smokeDir)
-  ? readdirSync(smokeDir, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => JSON.parse(readFileSync(join(smokeDir, String(f)), 'utf8')))
-  : [];
 
-const hold = reasonsToHold({
-  author: p.user.login, draft: p.draft, sameRepo: p.head.repo?.full_name === repo, labels: p.labels.map((l) => l.name),
-  testedSha, headSha: p.head.sha, jobs, vercel: vercel.state,
+/** Written by the job that ran the PR's code, so it may be anything. It only feeds the report. */
+function smokeResults() {
+  if (!smokeDir || !existsSync(smokeDir)) return [];
+  return readdirSync(smokeDir, { recursive: true }).filter((f) => String(f).endsWith('.json')).flatMap((f) => {
+    try {
+      const s = JSON.parse(readFileSync(join(smokeDir, String(f)), 'utf8'));
+      return Array.isArray(s.results) ? [s] : [];
+    } catch { return []; }
+  });
+}
+const smoke = smokeResults();
+
+const reasons = (pull, vercel) => reasonsToHold({
+  author: pull.user.login, open: pull.state === 'open', onMain: pull.base.ref === main, draft: pull.draft,
+  sameRepo: pull.head.repo?.full_name === repo, labels: pull.labels.map((l) => l.name), testedSha, headSha: pull.head.sha, jobs, vercel,
 });
-const details = { headSha: testedSha, baseSha, jobs, vercel: vercel.state, vercelUrl: vercel.url, deps, smoke, files, runUrl: `${server}/${repo}/actions/runs/${run}`, pr };
+// Wait for Vercel only when nothing else stops the merge, then read the PR again: it may have changed.
+const early = reasons(p);
+const vercel = await vercelStatus(testedSha, early.length === 0 ? 60 : 1);
+const hold = reasons(api(`repos/${repo}/pulls/${pr}`), vercel.state);
+const details = { headSha: testedSha, base: p.base.ref, baseSha, jobs, vercel: vercel.state, vercelUrl: vercel.url, deps, smoke, files, runUrl: `${server}/${repo}/actions/runs/${run}`, pr };
 
 if (hold.length === 0 && !DRY_RUN) {
   try {
@@ -62,5 +75,12 @@ const body = report({ ...details, merge: hold.length === 0, hold });
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
 writeFileSync('merge-report.md', body);
 if (DRY_RUN) console.log(body);
-else gh('pr', 'comment', pr, '-R', repo, '--body-file', 'merge-report.md');
+else {
+  try {
+    gh('pr', 'comment', pr, '-R', repo, '--body-file', 'merge-report.md');
+  } catch (e) {
+    // A fork's token cannot comment. The report is still in the run summary.
+    console.log(`no comment: ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+  }
+}
 console.log(hold.length ? `held: ${hold.join('; ')}` : 'merged');
