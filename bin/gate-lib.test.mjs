@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lockDiff, reasonsToHold, report } from './gate-lib.mjs';
+import { lockDiff, reasonsToHold, report, vercelState } from './gate-lib.mjs';
 
 const good = {
   author: 'dependabot[bot]', open: true, onMain: true, draft: false, sameRepo: true, labels: [], testedSha: 'a'.repeat(40), headSha: 'a'.repeat(40),
@@ -46,4 +46,12 @@ test('the report says why, what changed and how to undo', () => {
   assert.match(held, /- browser: failure/);
   assert.match(held, /\/day: blank page/);
   assert.doesNotMatch(held, /gh pr revert/);
+});
+
+test('a Vercel build limit is named and still holds the PR', () => {
+  const limited = vercelState({ state: 'failure', description: 'Deployment rate limited — retry in 24 hours.' });
+  assert.match(limited, /build limit/);
+  assert.equal(reasonsToHold({ ...good, vercel: limited }).length, 1);
+  assert.equal(vercelState({ state: 'failure', description: 'Build failed' }), 'failure');
+  assert.equal(vercelState({ state: 'success', description: 'Deployment has completed' }), 'success');
 });

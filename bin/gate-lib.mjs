@@ -23,6 +23,10 @@ export function lockDiff(before, after, direct = new Set()) {
     .sort((x, y) => Number(y.direct) - Number(x.direct) || x.name.localeCompare(y.name));
 }
 
+/** Vercel reports "out of builds" as a plain failure. Say so: the code is not at fault. */
+export const vercelState = (s) =>
+  s.state !== 'success' && /rate limited/i.test(s.description ?? '') ? 'daily build limit reached, not a code problem' : s.state;
+
 /** Reasons not to merge. An empty list means merge. */
 export function reasonsToHold({ author, open, onMain, draft, sameRepo, labels, testedSha, headSha, jobs, vercel }) {
   const why = [];

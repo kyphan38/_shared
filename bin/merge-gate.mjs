@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lockDiff, reasonsToHold, report } from './gate-lib.mjs';
+import { lockDiff, reasonsToHold, report, vercelState } from './gate-lib.mjs';
 
 const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: run, GITHUB_SERVER_URL: server, PR: pr, TESTED_SHA: testedSha, SMOKE_DIR: smokeDir, DRY_RUN } = process.env;
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 << 20 });
@@ -15,7 +15,7 @@ async function vercelStatus(sha, tries) {
   for (let i = 0; i < tries; i++) {
     if (i) await sleep(15);
     const s = api(`repos/${repo}/commits/${sha}/status`).statuses.find((x) => x.context === 'Vercel');
-    if (s && s.state !== 'pending') return { state: s.state, url: s.target_url };
+    if (s && s.state !== 'pending') return { state: vercelState(s), url: s.target_url };
   }
   return { state: 'not finished', url: '' };
 }
